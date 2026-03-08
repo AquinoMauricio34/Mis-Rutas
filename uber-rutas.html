@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>Mis Rutas</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  :root {
+    --bg: #0a0a0a;
+    --surface: #141414;
+    --surface2: #1e1e1e;
+    --border: #2a2a2a;
+    --accent: #00e676;
+    --accent2: #00bcd4;
+    --text: #f0f0f0;
+    --text2: #888;
+    --danger: #ff5252;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 16px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+
+  .logo { font-family: 'Space Mono', monospace; font-size: 18px; font-weight: 700; }
+  .logo span { color: var(--accent); }
+
+  .header-actions { display: flex; gap: 8px; }
+
+  .btn-icon {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--text2);
+    padding: 8px 12px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 13px;
+    font-family: 'DM Sans', sans-serif;
+    transition: all 0.2s;
+  }
+  .btn-icon:hover { border-color: var(--accent); color: var(--accent); }
+
+  main { padding: 20px; max-width: 480px; margin: 0 auto; }
+
+  .empty-state { text-align: center; padding: 60px 20px; color: var(--text2); }
+  .empty-state .icon { font-size: 48px; margin-bottom: 16px; }
+  .empty-state h3 { font-size: 18px; color: var(--text); margin-bottom: 8px; }
+  .empty-state p { font-size: 14px; line-height: 1.5; }
+
+  .routes-list { display: flex; flex-direction: column; gap: 12px; }
+
+  .route-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+    transition: all 0.2s;
+    position: relative;
+    overflow: hidden;
+  }
+  .route-card::before {
+    content: '';
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    width: 3px;
+    background: var(--accent);
+    border-radius: 3px 0 0 3px;
+  }
+  .route-card:hover { border-color: var(--accent); transform: translateY(-1px); }
+
+  .route-name { font-weight: 600; font-size: 16px; margin-bottom: 10px; padding-left: 4px; }
+  .route-stops { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+  .route-stop { display: flex; align-items: flex-start; gap: 10px; font-size: 13px; color: var(--text2); }
+  .stop-dot { width: 8px; height: 8px; border-radius: 50%; margin-top: 3px; flex-shrink: 0; }
+  .stop-dot.origin { background: var(--accent); }
+  .stop-dot.dest { background: var(--danger); }
+  .stop-line { width: 1px; height: 12px; background: var(--border); margin-left: 3.5px; }
+  .route-meta { font-family: 'Space Mono', monospace; font-size: 10px; color: var(--text2); margin-bottom: 12px; }
+  .route-actions { display: flex; gap: 8px; }
+
+  .btn-uber {
+    flex: 1;
+    background: var(--accent);
+    color: #000;
+    border: none;
+    padding: 10px;
+    border-radius: 8px;
+    font-weight: 600;
+    font-size: 14px;
+    cursor: pointer;
+    font-family: 'DM Sans', sans-serif;
+    transition: all 0.2s;
+  }
+  .btn-uber:hover { background: #00ff88; }
+
+  .btn-delete {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--text2);
+    padding: 10px 14px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 16px;
+    transition: all 0.2s;
+  }
+  .btn-delete:hover { border-color: var(--danger); color: var(--danger); }
+
+  .fab {
+    position: fixed;
+    bottom: 24px; right: 24px;
+    background: var(--accent);
+    color: #000;
+    border: none;
+    width: 56px; height: 56px;
+    border-radius: 50%;
+    font-size: 28px;
+    cursor: pointer;
+    box-shadow: 0 4px 20px rgba(0,230,118,0.4);
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 200;
+  }
+  .fab:hover { transform: scale(1.1); }
+
+  /* MODAL */
+  .modal-overlay {
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,0.8);
+    z-index: 300;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s;
+  }
+  .modal-overlay.active { opacity: 1; pointer-events: all; }
+
+  .modal {
+    background: var(--surface);
+    border-radius: 20px 20px 0 0;
+    padding: 24px 20px 40px;
+    width: 100%; max-width: 480px; max-height: 92vh;
+    overflow-y: auto;
+    transform: translateY(100%);
+    transition: transform 0.3s cubic-bezier(0.34,1.56,0.64,1);
+    border: 1px solid var(--border);
+    border-bottom: none;
+  }
+  .modal-overlay.active .modal { transform: translateY(0); }
+
+  .modal-handle { width: 40px; height: 4px; background: var(--border); border-radius: 2px; margin: 0 auto 20px; }
+  .modal-title { font-family: 'Space Mono', monospace; font-size: 16px; font-weight: 700; margin-bottom: 20px; color: var(--accent); }
+  .form-group { margin-bottom: 16px; }
+
+  label {
+    display: block; font-size: 12px; font-weight: 500; color: var(--text2);
+    margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.5px;
+  }
+
+  input[type="text"] {
+    width: 100%; background: var(--surface2); border: 1px solid var(--border);
+    color: var(--text); padding: 12px 14px; border-radius: 8px;
+    font-size: 14px; font-family: 'DM Sans', sans-serif;
+    transition: border-color 0.2s; outline: none;
+  }
+  input[type="text"]:focus { border-color: var(--accent); }
+  input[type="text"]::placeholder { color: var(--text2); }
+
+  .input-method-tabs { display: flex; gap: 8px; margin-bottom: 10px; }
+
+  .tab-btn {
+    flex: 1; padding: 8px; background: var(--surface2);
+    border: 1px solid var(--border); color: var(--text2);
+    border-radius: 8px; cursor: pointer; font-size: 12px;
+    font-family: 'DM Sans', sans-serif; transition: all 0.2s; text-align: center;
+  }
+  .tab-btn.active { background: var(--accent); color: #000; border-color: var(--accent); font-weight: 600; }
+
+  .section-label {
+    font-size: 13px; font-weight: 600; color: var(--text);
+    margin: 16px 0 10px; display: flex; align-items: center; gap: 8px;
+  }
+  .section-label::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+
+  .selected-coords {
+    font-family: 'Space Mono', monospace; font-size: 11px; color: var(--accent);
+    padding: 6px 10px; background: rgba(0,230,118,0.08);
+    border-radius: 6px; margin-bottom: 8px; min-height: 28px;
+  }
+
+  .btn-open-map {
+    width: 100%; padding: 10px;
+    background: var(--surface2); border: 1px solid var(--accent);
+    color: var(--accent); border-radius: 8px; cursor: pointer;
+    font-size: 13px; font-family: 'DM Sans', sans-serif; transition: all 0.2s;
+  }
+  .btn-open-map:hover { background: rgba(0,230,118,0.1); }
+
+  .btn-submit {
+    width: 100%; background: var(--accent); color: #000; border: none;
+    padding: 14px; border-radius: 10px; font-weight: 700; font-size: 15px;
+    cursor: pointer; font-family: 'DM Sans', sans-serif; margin-top: 8px; transition: all 0.2s;
+  }
+  .btn-submit:hover { background: #00ff88; }
+
+  .btn-cancel {
+    width: 100%; background: transparent; color: var(--text2);
+    border: 1px solid var(--border); padding: 12px; border-radius: 10px;
+    font-size: 14px; cursor: pointer; font-family: 'DM Sans', sans-serif;
+    margin-top: 8px; transition: all 0.2s;
+  }
+  .btn-cancel:hover { border-color: var(--text2); color: var(--text); }
+
+  /* MAPA FULLSCREEN */
+  .map-fullscreen {
+    position: fixed; inset: 0; z-index: 1000;
+    display: flex; flex-direction: column;
+    background: #000; opacity: 0; pointer-events: none; transition: opacity 0.25s;
+  }
+  .map-fullscreen.active { opacity: 1; pointer-events: all; }
+
+  .map-fs-header {
+    background: var(--surface); border-bottom: 1px solid var(--border);
+    padding: 14px 16px; display: flex; align-items: center;
+    justify-content: space-between; flex-shrink: 0; z-index: 10;
+  }
+  .map-fs-title { font-family: 'Space Mono', monospace; font-size: 13px; color: var(--accent); }
+  .map-fs-hint { font-size: 12px; color: var(--text2); margin-top: 2px; }
+
+  .btn-map-close {
+    background: var(--surface2); border: 1px solid var(--border);
+    color: var(--text); padding: 8px 14px; border-radius: 8px;
+    cursor: pointer; font-family: 'DM Sans', sans-serif; font-size: 13px;
+  }
+
+  #fullscreenMapDiv { flex: 1; width: 100%; }
+
+  .map-fs-footer {
+    background: var(--surface); border-top: 1px solid var(--border);
+    padding: 12px 16px; display: flex; align-items: center;
+    gap: 10px; flex-shrink: 0;
+  }
+  .map-selected-label { font-family: 'Space Mono', monospace; font-size: 11px; color: var(--accent); flex: 1; }
+
+  .btn-my-location {
+    background: var(--surface2); border: 1px solid var(--border);
+    color: var(--text); padding: 10px 13px; border-radius: 8px;
+    cursor: pointer; font-size: 20px; line-height: 1;
+    transition: all 0.2s; flex-shrink: 0;
+  }
+  .btn-my-location:hover { border-color: var(--accent2); }
+  .btn-my-location.loading { animation: locpulse 0.8s infinite; }
+  @keyframes locpulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+  .btn-map-confirm {
+    background: var(--accent); color: #000; border: none;
+    padding: 10px 20px; border-radius: 8px; font-weight: 700;
+    font-size: 14px; cursor: pointer; font-family: 'DM Sans', sans-serif;
+    white-space: nowrap; flex-shrink: 0;
+  }
+  .btn-map-confirm:hover { background: #00ff88; }
+
+  /* TOAST */
+  .toast {
+    position: fixed; bottom: 90px; left: 50%;
+    transform: translateX(-50%) translateY(20px);
+    background: var(--surface); border: 1px solid var(--accent);
+    color: var(--text); padding: 10px 20px; border-radius: 20px;
+    font-size: 13px; z-index: 2000; opacity: 0; transition: all 0.3s; white-space: nowrap;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  .routes-count { font-size: 12px; color: var(--text2); margin-bottom: 16px; font-family: 'Space Mono', monospace; }
+  #importInput { display: none; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">mis<span>rutas</span></div>
+  <div class="header-actions">
+    <button class="btn-icon" onclick="exportRoutes()">⬆ Exportar</button>
+    <button class="btn-icon" onclick="document.getElementById('importInput').click()">⬇ Importar</button>
+    <input type="file" id="importInput" accept=".json" onchange="importRoutes(event)">
+  </div>
+</header>
+
+<main>
+  <div id="routesCount" class="routes-count"></div>
+  <div id="routesList"></div>
+</main>
+
+<button class="fab" id="fabBtn">+</button>
+
+<!-- MODAL -->
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-title">// nueva ruta</div>
+
+    <div class="form-group">
+      <label>Nombre de la ruta</label>
+      <input type="text" id="routeName" placeholder="ej: Casa → Trabajo">
+    </div>
+
+    <div class="section-label">Origen</div>
+    <div class="input-method-tabs">
+      <button class="tab-btn active" id="tabOriginText" onclick="setTab('origin','text')">✏ Dirección</button>
+      <button class="tab-btn" id="tabOriginMap" onclick="setTab('origin','map')">🗺 Mapa</button>
+    </div>
+    <div id="originTextSection">
+      <input type="text" id="originText" placeholder="Dirección de origen">
+    </div>
+    <div id="originMapSection" style="display:none">
+      <div class="selected-coords" id="coordsOrigin">Sin seleccionar</div>
+      <button class="btn-open-map" onclick="openFullscreenMap('origin')">🗺 Abrir mapa para marcar origen</button>
+    </div>
+
+    <div class="section-label">Destino</div>
+    <div class="input-method-tabs">
+      <button class="tab-btn active" id="tabDestText" onclick="setTab('dest','text')">✏ Dirección</button>
+      <button class="tab-btn" id="tabDestMap" onclick="setTab('dest','map')">🗺 Mapa</button>
+    </div>
+    <div id="destTextSection">
+      <input type="text" id="destText" placeholder="Dirección de destino">
+    </div>
+    <div id="destMapSection" style="display:none">
+      <div class="selected-coords" id="coordsDest">Sin seleccionar</div>
+      <button class="btn-open-map" onclick="openFullscreenMap('dest')">🗺 Abrir mapa para marcar destino</button>
+    </div>
+
+    <button class="btn-submit" id="btnSaveRoute">Guardar ruta</button>
+    <button class="btn-cancel" id="btnCancelModal">Cancelar</button>
+  </div>
+</div>
+
+<!-- MAPA FULLSCREEN -->
+<div class="map-fullscreen" id="mapFullscreen">
+  <div class="map-fs-header">
+    <div>
+      <div class="map-fs-title" id="mapFsTitle">Seleccionar punto</div>
+      <div class="map-fs-hint">Tocá en el mapa para marcar</div>
+    </div>
+    <button class="btn-map-close" id="btnMapClose">✕ Cancelar</button>
+  </div>
+  <div id="fullscreenMapDiv"></div>
+  <div class="map-fs-footer">
+    <div class="map-selected-label" id="mapSelectedLabel">Sin seleccionar</div>
+    <button class="btn-my-location" id="btnMyLocation" title="Mi ubicación">🧍</button>
+    <button class="btn-map-confirm" id="btnMapConfirm">Confirmar ✓</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  // ── STATE ──────────────────────────────────────────────
+  let routes = [];
+  try { routes = JSON.parse(localStorage.getItem('misrutas') || '[]'); } catch(e) {}
+
+  function saveToStorage() {
+    try { localStorage.setItem('misrutas', JSON.stringify(routes)); } catch(e) {}
+  }
+
+  // ── RENDER ─────────────────────────────────────────────
+  function render() {
+    const list  = document.getElementById('routesList');
+    const count = document.getElementById('routesCount');
+
+    if (!routes.length) {
+      count.textContent = '';
+      list.innerHTML = `
+        <div class="empty-state">
+          <div class="icon">🗺</div>
+          <h3>Sin rutas guardadas</h3>
+          <p>Tocá el <strong>+</strong> para agregar tu primera ruta favorita</p>
+        </div>`;
+      return;
+    }
+
+    count.textContent = `${routes.length} ruta${routes.length !== 1 ? 's' : ''} guardada${routes.length !== 1 ? 's' : ''}`;
+
+    list.innerHTML = routes.map((r, i) => `
+      <div class="route-card">
+        <div class="route-name">${esc(r.name)}</div>
+        <div class="route-stops">
+          <div class="route-stop"><div class="stop-dot origin"></div><span>${esc(r.origin.label || coordLabel(r.origin))}</span></div>
+          <div class="stop-line"></div>
+          <div class="route-stop"><div class="stop-dot dest"></div><span>${esc(r.dest.label || coordLabel(r.dest))}</span></div>
+        </div>
+        <div class="route-meta">Creada: ${r.createdAt}</div>
+        <div class="route-actions">
+          <button class="btn-uber" data-i="${i}">🚗 Abrir en Uber</button>
+          <button class="btn-delete" data-i="${i}">🗑</button>
+        </div>
+      </div>`).join('');
+  }
+
+  function coordLabel(loc) {
+    return loc.lat != null ? `${(+loc.lat).toFixed(5)}, ${(+loc.lng).toFixed(5)}` : (loc.address || '?');
+  }
+
+  function esc(s) {
+    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  document.getElementById('routesList').addEventListener('click', function(e) {
+    const ub = e.target.closest('.btn-uber');
+    const db = e.target.closest('.btn-delete');
+    if (ub) openInUber(+ub.dataset.i);
+    if (db) deleteRoute(+db.dataset.i);
+  });
+
+  // ── UBER ───────────────────────────────────────────────
+  async function openInUber(i) {
+    const r = routes[i];
+    let oLat, oLng, dLat, dLng;
+
+    if (r.origin.lat != null) { oLat = r.origin.lat; oLng = r.origin.lng; }
+    else {
+      showToast('Buscando dirección de origen...');
+      const oc = await geocode(r.origin.address);
+      if (!oc) { showToast('No se pudo geocodificar el origen'); return; }
+      oLat = oc.lat; oLng = oc.lng;
+    }
+
+    if (r.dest.lat != null) { dLat = r.dest.lat; dLng = r.dest.lng; }
+    else {
+      showToast('Buscando dirección de destino...');
+      const dc = await geocode(r.dest.address);
+      if (!dc) { showToast('No se pudo geocodificar el destino'); return; }
+      dLat = dc.lat; dLng = dc.lng;
+    }
+
+    const oN = encodeURIComponent(r.origin.label || r.name + ' origen');
+    const dN = encodeURIComponent(r.dest.label   || r.name + ' destino');
+    window.location.href = `uber://?action=setPickup&pickup[latitude]=${oLat}&pickup[longitude]=${oLng}&pickup[nickname]=${oN}&dropoff[latitude]=${dLat}&dropoff[longitude]=${dLng}&dropoff[nickname]=${dN}`;
+    showToast('Abriendo Uber...');
+  }
+
+  async function geocode(address) {
+    try {
+      const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(address)}&limit=1`);
+      const d = await res.json();
+      if (d.length) return { lat: parseFloat(d[0].lat), lng: parseFloat(d[0].lon) };
+    } catch(e) {}
+    return null;
+  }
+
+  function deleteRoute(i) {
+    if (!confirm(`¿Eliminar "${routes[i].name}"?`)) return;
+    routes.splice(i, 1);
+    saveToStorage();
+    render();
+    showToast('Ruta eliminada');
+  }
+
+  // ── MODAL ──────────────────────────────────────────────
+  let originCoords = null, destCoords = null;
+  let originMode = 'text', destMode = 'text';
+
+  document.getElementById('fabBtn').addEventListener('click', openModal);
+  document.getElementById('btnCancelModal').addEventListener('click', closeModal);
+  document.getElementById('btnSaveRoute').addEventListener('click', saveRoute);
+  document.getElementById('modalOverlay').addEventListener('click', function(e) {
+    if (e.target === this) closeModal();
+  });
+
+  function openModal() {
+    originCoords = null; destCoords = null;
+    document.getElementById('routeName').value = '';
+    document.getElementById('originText').value = '';
+    document.getElementById('destText').value = '';
+    document.getElementById('coordsOrigin').textContent = 'Sin seleccionar';
+    document.getElementById('coordsDest').textContent = 'Sin seleccionar';
+    setTab('origin', 'text');
+    setTab('dest', 'text');
+    document.getElementById('modalOverlay').classList.add('active');
+  }
+
+  function closeModal() {
+    document.getElementById('modalOverlay').classList.remove('active');
+  }
+
+  function setTab(section, mode) {
+    if (section === 'origin') {
+      originMode = mode;
+      document.getElementById('tabOriginText').classList.toggle('active', mode === 'text');
+      document.getElementById('tabOriginMap').classList.toggle('active', mode === 'map');
+      document.getElementById('originTextSection').style.display = mode === 'text' ? 'block' : 'none';
+      document.getElementById('originMapSection').style.display = mode === 'map'  ? 'block' : 'none';
+    } else {
+      destMode = mode;
+      document.getElementById('tabDestText').classList.toggle('active', mode === 'text');
+      document.getElementById('tabDestMap').classList.toggle('active', mode === 'map');
+      document.getElementById('destTextSection').style.display = mode === 'text' ? 'block' : 'none';
+      document.getElementById('destMapSection').style.display = mode === 'map'  ? 'block' : 'none';
+    }
+  }
+
+  function saveRoute() {
+    const name = document.getElementById('routeName').value.trim();
+    if (!name) { showToast('Poné un nombre a la ruta'); return; }
+
+    let origin = {}, dest = {};
+
+    if (originMode === 'text') {
+      const addr = document.getElementById('originText').value.trim();
+      if (!addr) { showToast('Completá el origen'); return; }
+      origin = { address: addr, label: addr };
+    } else {
+      if (!originCoords) { showToast('Marcá el origen en el mapa'); return; }
+      origin = { lat: originCoords.lat, lng: originCoords.lng, label: `${originCoords.lat.toFixed(5)}, ${originCoords.lng.toFixed(5)}` };
+    }
+
+    if (destMode === 'text') {
+      const addr = document.getElementById('destText').value.trim();
+      if (!addr) { showToast('Completá el destino'); return; }
+      dest = { address: addr, label: addr };
+    } else {
+      if (!destCoords) { showToast('Marcá el destino en el mapa'); return; }
+      dest = { lat: destCoords.lat, lng: destCoords.lng, label: `${destCoords.lat.toFixed(5)}, ${destCoords.lng.toFixed(5)}` };
+    }
+
+    const now = new Date();
+    const createdAt = now.toLocaleDateString('es-AR', { day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' });
+    routes.unshift({ name, origin, dest, createdAt });
+    saveToStorage();
+    render();
+    closeModal();
+    showToast('✓ Ruta guardada');
+  }
+
+  // ── MAPA FULLSCREEN ────────────────────────────────────
+  const HOME_LAT = -27.382175, HOME_LNG = -55.918512, HOME_ZOOM = 13;
+  let fsMap = null, fsMarker = null, myLocMarker = null;
+  let fsTempCoords = null, fsTarget = null;
+
+  document.getElementById('btnMapClose').addEventListener('click', () => closeFullscreenMap(false));
+  document.getElementById('btnMapConfirm').addEventListener('click', confirmMap);
+  document.getElementById('btnMyLocation').addEventListener('click', goToMyLocation);
+
+  function openFullscreenMap(target) {
+    fsTarget = target;
+    fsTempCoords = target === 'origin'
+      ? (originCoords ? { ...originCoords } : null)
+      : (destCoords   ? { ...destCoords }   : null);
+
+    document.getElementById('mapFsTitle').textContent = target === 'origin' ? '📍 Marcar origen' : '🏁 Marcar destino';
+    updateMapLabel(fsTempCoords);
+    document.getElementById('mapFullscreen').classList.add('active');
+
+    setTimeout(() => {
+      if (!fsMap) {
+        fsMap = L.map('fullscreenMapDiv', { zoomControl: true }).setView([HOME_LAT, HOME_LNG], HOME_ZOOM);
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { maxZoom: 19 }).addTo(fsMap);
+        fsMap.on('click', function(e) {
+          fsTempCoords = { lat: e.latlng.lat, lng: e.latlng.lng };
+          updateMapLabel(fsTempCoords);
+          placeSelectionMarker(e.latlng);
+        });
+      }
+
+      fsMap.invalidateSize();
+
+      if (fsMarker)    { fsMap.removeLayer(fsMarker);    fsMarker    = null; }
+      if (myLocMarker) { fsMap.removeLayer(myLocMarker); myLocMarker = null; }
+
+      if (fsTempCoords) {
+        const ll = L.latLng(fsTempCoords.lat, fsTempCoords.lng);
+        fsMap.setView(ll, HOME_ZOOM);
+        placeSelectionMarker(ll);
+      } else {
+        fsMap.setView([HOME_LAT, HOME_LNG], HOME_ZOOM);
+      }
+    }, 80);
+  }
+
+  function placeSelectionMarker(latlng) {
+    if (fsMarker) fsMap.removeLayer(fsMarker);
+    const color = fsTarget === 'origin' ? '#00e676' : '#ff5252';
+    fsMarker = L.marker(latlng, {
+      icon: L.divIcon({
+        className: '',
+        html: `<div style="
+          width:22px;height:22px;
+          background:${color};
+          border:3px solid #fff;
+          border-radius:50%;
+          box-shadow:0 2px 8px rgba(0,0,0,0.6);
+          position:absolute;
+          top:50%;left:50%;
+          transform:translate(-50%,-50%);
+        "></div>`,
+        iconSize: [22, 22],
+        iconAnchor: [11, 11]
+      })
+    }).addTo(fsMap);
+  }
+
+  function updateMapLabel(coords) {
+    document.getElementById('mapSelectedLabel').textContent =
+      coords ? `${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)}` : 'Sin seleccionar';
+  }
+
+  function closeFullscreenMap(confirmed) {
+    document.getElementById('mapFullscreen').classList.remove('active');
+    if (myLocMarker && fsMap) { fsMap.removeLayer(myLocMarker); myLocMarker = null; }
+    if (!confirmed) fsTempCoords = null;
+  }
+
+  function confirmMap() {
+    if (!fsTempCoords) { showToast('Tocá en el mapa primero'); return; }
+    const label = `${fsTempCoords.lat.toFixed(5)}, ${fsTempCoords.lng.toFixed(5)}`;
+    if (fsTarget === 'origin') {
+      originCoords = { ...fsTempCoords };
+      document.getElementById('coordsOrigin').textContent = label;
+    } else {
+      destCoords = { ...fsTempCoords };
+      document.getElementById('coordsDest').textContent = label;
+    }
+    closeFullscreenMap(true);
+    showToast('✓ Punto marcado');
+  }
+
+  // ── MI UBICACIÓN ───────────────────────────────────────
+  function goToMyLocation() {
+    if (!navigator.geolocation) { showToast('Geolocalización no disponible'); return; }
+    const btn = document.getElementById('btnMyLocation');
+    btn.classList.add('loading');
+    btn.textContent = '⏳';
+
+    navigator.geolocation.getCurrentPosition(
+      function(pos) {
+        btn.classList.remove('loading');
+        btn.textContent = '🧍';
+        const ll = L.latLng(pos.coords.latitude, pos.coords.longitude);
+        fsMap.setView(ll, HOME_ZOOM);
+        if (myLocMarker) fsMap.removeLayer(myLocMarker);
+        myLocMarker = L.marker(ll, {
+          icon: L.divIcon({
+            className: '',
+            html: `<div style="font-size:30px;position:absolute;top:50%;left:50%;transform:translate(-50%,-100%);filter:drop-shadow(0 2px 6px rgba(0,188,212,0.9));line-height:1;">🧍</div>`,
+            iconSize: [30, 30],
+            iconAnchor: [15, 30]
+          })
+        }).addTo(fsMap);
+        showToast('📍 Ubicación encontrada');
+      },
+      function(err) {
+        btn.classList.remove('loading');
+        btn.textContent = '🧍';
+        showToast(err.code === 1 ? 'Permiso de ubicación denegado' : 'No se pudo obtener la ubicación');
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  }
+
+  // ── EXPORT / IMPORT ────────────────────────────────────
+  function exportRoutes() {
+    if (!routes.length) { showToast('No hay rutas para exportar'); return; }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(routes, null, 2)], { type: 'application/json' }));
+    a.download = `misrutas_${new Date().toISOString().slice(0,10)}.json`;
+    a.click();
+    showToast('Rutas exportadas');
+  }
+
+  function importRoutes(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = function(ev) {
+      try {
+        const imported = JSON.parse(ev.target.result);
+        if (!Array.isArray(imported)) throw new Error();
+        const before = routes.length;
+        imported.forEach(r => { if (r.name && r.origin && r.dest) routes.push(r); });
+        saveToStorage();
+        render();
+        showToast(`${routes.length - before} rutas importadas`);
+      } catch(err) { showToast('Archivo inválido'); }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  }
+
+  // ── TOAST ──────────────────────────────────────────────
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 2500);
+  }
+
+  // ── INIT ───────────────────────────────────────────────
+  render();
+</script>
+</body>
+</html>
