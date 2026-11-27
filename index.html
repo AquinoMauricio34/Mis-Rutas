@@ -301,11 +301,12 @@
       padding-left: 38px;
     }
 
-    .toolbar-search > i {
+    .toolbar-search::before {
+      content: '⌕';
       position: absolute;
       left: 13px;
-      top: 50%;
-      transform: translateY(-50%);
+      top: 7px;
+      font-size: 22px;
       color: var(--text2);
       pointer-events: none;
     }
