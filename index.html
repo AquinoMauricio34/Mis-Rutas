@@ -385,7 +385,9 @@
     }
   }
 
-
+  .map-tiles-dark {
+    filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9);
+  }
 
 
 </style>
@@ -944,13 +946,15 @@
   let routeMap=null, routeMapTileLayer=null, routeMapLayerGroup=null, routeMapLayers=new Map(), routeMapMode='all', selectedMapRoute=null, routeMapTimer=null;
   function createMapTileLayer(theme) {
     const isDark = theme === 'dark';
-    const url = isDark
-      ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
-      : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-    const attribution = isDark
-      ? '&copy; OpenStreetMap contributors &copy; CARTO'
-      : '&copy; OpenStreetMap contributors';
-    return L.tileLayer(url, {maxZoom:19, attribution});
+
+    return L.tileLayer(
+      'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+      {
+        maxZoom: 19,
+        attribution: '&copy; OpenStreetMap contributors',
+        className: isDark ? 'map-tiles-dark' : ''
+      }
+    );
   }
   function updateMapThemes() {
     if (fsMap) {
