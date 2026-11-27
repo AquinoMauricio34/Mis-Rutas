@@ -144,6 +144,28 @@
   }
   .fab:hover { transform: scale(1.1); }
 
+  .toolbar-search { margin-bottom: 14px; position: relative; }
+  .toolbar-search input { padding-left: 38px; }
+  .toolbar-search::before { content: '⌕'; position: absolute; left: 13px; top: 7px; font-size: 22px; color: var(--text2); pointer-events: none; }
+  .route-topline { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px; }
+  .route-name { margin:0; }
+  .route-tools { display:flex; gap:5px; }
+  .btn-small { background:transparent; border:1px solid var(--border); color:var(--text2); border-radius:7px; padding:6px 9px; cursor:pointer; font-size:13px; }
+  .btn-small:hover { border-color:var(--accent); color:var(--accent); }
+  .btn-fav.active { color:#ffd54f; border-color:#ffd54f; }
+  .route-actions { display:flex; gap:7px; flex-wrap:wrap; }
+  .route-actions .btn-uber { min-width:120px; }
+  .route-actions .btn-small { padding:9px 11px; }
+  .autocomplete-wrap { position:relative; }
+  .suggestions { position:absolute; left:0; right:0; top:calc(100% + 4px); z-index:500; background:#202020; border:1px solid var(--border); border-radius:9px; overflow:hidden; box-shadow:0 8px 24px rgba(0,0,0,.45); }
+  .suggestion { width:100%; display:block; text-align:left; background:transparent; border:0; border-bottom:1px solid var(--border); color:var(--text); padding:11px 13px; cursor:pointer; font:13px 'DM Sans',sans-serif; }
+  .suggestion:last-child { border-bottom:0; }
+  .suggestion:hover { background:#303030; }
+  .suggestion small { display:block; color:var(--text2); margin-top:3px; }
+  .swap-row { display:flex; justify-content:center; margin:8px 0 -2px; }
+  .btn-swap { background:var(--surface2); border:1px solid var(--accent2); color:var(--accent2); padding:7px 13px; border-radius:20px; cursor:pointer; font:12px 'DM Sans',sans-serif; }
+  .autocomplete-note { color:var(--text2); font-size:10px; margin-top:5px; }
+
   /* MODAL */
   .modal-overlay {
     position: fixed; inset: 0;
@@ -295,6 +317,20 @@
 
   .routes-count { font-size: 12px; color: var(--text2); margin-bottom: 16px; font-family: 'Space Mono', monospace; }
   #importInput { display: none; }
+
+  .saved-place-row { margin:8px 0; }
+  .saved-place-row select { width:100%; background:var(--surface2); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:10px; font:13px 'DM Sans',sans-serif; }
+  .route-map-layout { flex:1; min-height:0; display:flex; }
+  #routeMapDiv { flex:1; min-width:0; min-height:300px; }
+  .route-map-list { width:min(340px,42%); overflow:auto; background:var(--surface); border-left:1px solid var(--border); padding:10px; }
+  .map-route-item { width:100%; text-align:left; background:var(--surface2); color:var(--text); border:1px solid var(--border); border-radius:9px; padding:11px; margin-bottom:8px; cursor:pointer; font:13px 'DM Sans',sans-serif; }
+  .map-route-item.active { border-color:var(--accent); background:#25332a; }
+  .map-route-color { display:inline-block; width:11px; height:11px; border-radius:50%; margin-right:8px; }
+  .map-pin-label { background:#111; color:white; border:1px solid #ddd; border-radius:6px; padding:3px 6px; font-weight:700; white-space:nowrap; }
+  .place-item { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:10px 0; border-bottom:1px solid var(--border); font-size:13px; }
+  .place-item small { display:block; color:var(--text2); margin-top:3px; }
+  @media(max-width:650px) { .route-map-layout { flex-direction:column; } #routeMapDiv { flex:1; min-height:45vh; } .route-map-list { width:100%; max-height:30vh; border-left:0; border-top:1px solid var(--border); } }
+
 </style>
 </head>
 <body>
@@ -302,6 +338,8 @@
 <header>
   <div class="logo">mis<span>rutas</span></div>
   <div class="header-actions">
+    <button class="btn-icon" onclick="openAllRoutesMap()">⌖ Mapa</button>
+    <button class="btn-icon" onclick="openPlacesManager()">◆ Puntos</button>
     <button class="btn-icon" onclick="exportRoutes()">⬆ Exportar</button>
     <button class="btn-icon" onclick="document.getElementById('importInput').click()">⬇ Importar</button>
     <input type="file" id="importInput" accept=".json" onchange="importRoutes(event)">
@@ -309,6 +347,7 @@
 </header>
 
 <main>
+  <div class="toolbar-search"><input type="text" id="searchRoutes" placeholder="Buscar por nombre, origen o destino..."></div>
   <div id="routesCount" class="routes-count"></div>
   <div id="routesList"></div>
 </main>
@@ -319,7 +358,7 @@
 <div class="modal-overlay" id="modalOverlay">
   <div class="modal">
     <div class="modal-handle"></div>
-    <div class="modal-title">// nueva ruta</div>
+    <div class="modal-title" id="modalTitle">// nueva ruta</div>
 
     <div class="form-group">
       <label>Nombre de la ruta</label>
@@ -331,21 +370,24 @@
       <button class="tab-btn active" id="tabOriginText" onclick="setTab('origin','text')">✏ Dirección</button>
       <button class="tab-btn" id="tabOriginMap" onclick="setTab('origin','map')">🗺 Mapa</button>
     </div>
+    <div class="saved-place-row"><select id="originSavedPlace"><option value="">Usar punto guardado…</option></select></div>
     <div id="originTextSection">
-      <input type="text" id="originText" placeholder="Dirección de origen">
+      <div class="autocomplete-wrap"><input type="text" id="originText" placeholder="Escribí una dirección" autocomplete="off"><div class="suggestions" id="originSuggestions" hidden></div></div><div class="autocomplete-note">Elegí una sugerencia para guardar el punto exacto · Photon / OpenStreetMap.</div>
     </div>
     <div id="originMapSection" style="display:none">
       <div class="selected-coords" id="coordsOrigin">Sin seleccionar</div>
       <button class="btn-open-map" onclick="openFullscreenMap('origin')">🗺 Abrir mapa para marcar origen</button>
     </div>
 
+    <div class="swap-row"><button type="button" class="btn-swap" id="btnSwap">↕ Invertir origen y destino</button></div>
     <div class="section-label">Destino</div>
     <div class="input-method-tabs">
       <button class="tab-btn active" id="tabDestText" onclick="setTab('dest','text')">✏ Dirección</button>
       <button class="tab-btn" id="tabDestMap" onclick="setTab('dest','map')">🗺 Mapa</button>
     </div>
+    <div class="saved-place-row"><select id="destSavedPlace"><option value="">Usar punto guardado…</option></select></div>
     <div id="destTextSection">
-      <input type="text" id="destText" placeholder="Dirección de destino">
+      <div class="autocomplete-wrap"><input type="text" id="destText" placeholder="Escribí una dirección" autocomplete="off"><div class="suggestions" id="destSuggestions" hidden></div></div><div class="autocomplete-note">Elegí una sugerencia para guardar el punto exacto · Photon / OpenStreetMap.</div>
     </div>
     <div id="destMapSection" style="display:none">
       <div class="selected-coords" id="coordsDest">Sin seleccionar</div>
@@ -374,184 +416,317 @@
   </div>
 </div>
 
+<!-- MAPA DE UNA RUTA / TODAS LAS RUTAS -->
+<div class="map-fullscreen" id="routeMapOverlay" style="z-index:1100">
+  <div class="map-fs-header">
+    <div><div class="map-fs-title" id="routeMapTitle">Mapa de ruta</div><div class="map-fs-hint" id="routeMapHint">A = inicio · B = destino</div></div>
+    <button class="btn-map-close" onclick="closeRouteMap()">✕ Cerrar</button>
+  </div>
+  <div id="routeMapLayout" class="route-map-layout"><div id="routeMapDiv"></div><aside id="routeMapList" class="route-map-list"></aside></div>
+  <div class="map-fs-footer" id="routeMapFooter"><div class="map-selected-label">● Inicio &nbsp; ● Fin — línea recta</div><button class="btn-map-confirm" id="btnDeselectRoute" onclick="deselectMapRoute()" hidden>Deseleccionar</button></div>
+</div>
+
+<!-- GESTIÓN DE PUNTOS GUARDADOS -->
+<div class="modal-overlay" id="placesOverlay">
+  <div class="modal">
+    <div class="modal-handle"></div><div class="modal-title">// mis puntos guardados</div>
+    <div id="savedPlacesList"></div>
+    <button class="btn-submit" onclick="showPlaceForm()">＋ Agregar punto</button>
+    <button class="btn-cancel" onclick="closePlacesManager()">Cerrar</button>
+  </div>
+</div>
+<div class="modal-overlay" id="placeFormOverlay" style="z-index:600">
+  <div class="modal">
+    <div class="modal-handle"></div><div class="modal-title" id="placeFormTitle">// nuevo punto</div>
+    <div class="form-group"><label>Nombre del punto</label><input type="text" id="placeName" placeholder="Ej.: Mi hogar"></div>
+    <div class="form-group"><label>Dirección</label><input type="text" id="placeAddress" placeholder="Dirección o referencia"></div>
+    <div class="selected-coords" id="placeCoords">Podés escribir una dirección o marcarla en el mapa</div>
+    <button class="btn-open-map" onclick="openFullscreenMap('saved')">⌖ Marcar punto en el mapa</button>
+    <button class="btn-submit" onclick="savePlace()">Guardar punto</button>
+    <button class="btn-cancel" onclick="closePlaceForm()">Cancelar</button>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script>
   // ── STATE ──────────────────────────────────────────────
   let routes = [];
+  let savedPlaces = [];
+  try { savedPlaces = JSON.parse(localStorage.getItem('misrutas_puntos') || '[]'); } catch(e) { savedPlaces = []; }
+  let editingPlaceId = null;
+  let placeCoords = null;
+  let fsSavedCoords = null;
   try { routes = JSON.parse(localStorage.getItem('misrutas') || '[]'); } catch(e) {}
+  routes.forEach((r, i) => { if (!r.id) r.id = 'r' + Date.now() + '_' + i; if (r.favorite == null) r.favorite = false; if (r.order == null) r.order = i; });
+  let editingId = null;
+  let originCoords = null, destCoords = null;
+  let originMode = 'text', destMode = 'text';
+  let originSelected = null, destSelected = null;
+  let autocompleteTimers = {};
+
+  function savePlaces() { try { localStorage.setItem('misrutas_puntos', JSON.stringify(savedPlaces)); } catch(e) { showToast('No se pudieron guardar los puntos'); } }
 
   function saveToStorage() {
-    try { localStorage.setItem('misrutas', JSON.stringify(routes)); } catch(e) {}
+    try { localStorage.setItem('misrutas', JSON.stringify(routes)); }
+    catch(e) { showToast('No se pudieron guardar los cambios del navegador'); }
   }
 
-  // ── RENDER ─────────────────────────────────────────────
-  function render() {
-    const list  = document.getElementById('routesList');
-    const count = document.getElementById('routesCount');
+  function esc(s) {
+    return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+  }
+  function coordLabel(loc) {
+    return loc.lat != null ? `${(+loc.lat).toFixed(5)}, ${(+loc.lng).toFixed(5)}` : (loc.address || '?');
+  }
+  function sortedRoutes() {
+    return routes.map((r, i) => ({r, i})).sort((a,b) => Number(!!b.r.favorite)-Number(!!a.r.favorite) || (a.r.order ?? a.i)-(b.r.order ?? b.i));
+  }
 
+  // ── RENDER + SEARCH ─────────────────────────────────────
+  function render() {
+    const list = document.getElementById('routesList');
+    const count = document.getElementById('routesCount');
+    const query = (document.getElementById('searchRoutes')?.value || '').trim().toLocaleLowerCase('es');
     if (!routes.length) {
       count.textContent = '';
-      list.innerHTML = `
-        <div class="empty-state">
-          <div class="icon">🗺</div>
-          <h3>Sin rutas guardadas</h3>
-          <p>Tocá el <strong>+</strong> para agregar tu primera ruta favorita</p>
-        </div>`;
+      list.innerHTML = `<div class="empty-state"><div class="icon">🗺</div><h3>Sin rutas guardadas</h3><p>Tocá el <strong>+</strong> para agregar tu primera ruta favorita</p></div>`;
       return;
     }
-
-    count.textContent = `${routes.length} ruta${routes.length !== 1 ? 's' : ''} guardada${routes.length !== 1 ? 's' : ''}`;
-
-    list.innerHTML = routes.map((r, i) => `
+    const visible = sortedRoutes().filter(({r}) => !query || [r.name, r.origin.label, r.origin.address, r.dest.label, r.dest.address].join(' ').toLocaleLowerCase('es').includes(query));
+    count.textContent = `${visible.length} de ${routes.length} ruta${routes.length !== 1 ? 's' : ''}${query ? ' encontrada' + (visible.length === 1 ? '' : 's') : ' guardada' + (routes.length === 1 ? '' : 's')}`;
+    if (!visible.length) { list.innerHTML = '<div class="empty-state"><h3>Sin resultados</h3><p>Probá con otro nombre o dirección.</p></div>'; return; }
+    list.innerHTML = visible.map(({r, i}, pos) => `
       <div class="route-card">
-        <div class="route-name">${esc(r.name)}</div>
+        <div class="route-topline"><div class="route-name">${esc(r.name)}</div><div class="route-tools">
+          <button class="btn-small btn-fav ${r.favorite ? 'active' : ''}" data-action="favorite" data-id="${esc(r.id)}" title="${r.favorite ? 'Quitar de favoritas' : 'Marcar favorita'}">${r.favorite ? '★' : '☆'}</button>
+          <button class="btn-small" data-action="up" data-id="${esc(r.id)}" title="Mover arriba" ${pos===0 || (visible[pos-1] && !!visible[pos-1].r.favorite !== !!r.favorite) ? 'disabled' : ''}>↑</button>
+          <button class="btn-small" data-action="down" data-id="${esc(r.id)}" title="Mover abajo" ${pos===visible.length-1 || (visible[pos+1] && !!visible[pos+1].r.favorite !== !!r.favorite) ? 'disabled' : ''}>↓</button>
+        </div></div>
         <div class="route-stops">
           <div class="route-stop"><div class="stop-dot origin"></div><span>${esc(r.origin.label || coordLabel(r.origin))}</span></div>
           <div class="stop-line"></div>
           <div class="route-stop"><div class="stop-dot dest"></div><span>${esc(r.dest.label || coordLabel(r.dest))}</span></div>
         </div>
-        <div class="route-meta">Creada: ${r.createdAt}</div>
+        <div class="route-meta">Creada: ${esc(r.createdAt || '—')}</div>
         <div class="route-actions">
-          <button class="btn-uber" data-i="${i}">🚗 Abrir en Uber</button>
-          <button class="btn-delete" data-i="${i}">🗑</button>
+          <button class="btn-uber" data-action="uber" data-id="${esc(r.id)}">🚗 Abrir en Uber</button>
+          <button class="btn-small" data-action="view-map" data-id="${esc(r.id)}" title="Ver mapa">⌖</button>
+          <button class="btn-small" data-action="share" data-id="${esc(r.id)}" title="Compartir ruta">↗</button>
+          <button class="btn-small" data-action="edit" data-id="${esc(r.id)}" title="Editar">✎</button>
+          <button class="btn-delete" data-action="delete" data-id="${esc(r.id)}" title="Eliminar">🗑</button>
         </div>
       </div>`).join('');
   }
 
-  function coordLabel(loc) {
-    return loc.lat != null ? `${(+loc.lat).toFixed(5)}, ${(+loc.lng).toFixed(5)}` : (loc.address || '?');
-  }
-
-  function esc(s) {
-    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-  }
-
+  document.getElementById('searchRoutes').addEventListener('input', render);
   document.getElementById('routesList').addEventListener('click', function(e) {
-    const ub = e.target.closest('.btn-uber');
-    const db = e.target.closest('.btn-delete');
-    if (ub) openInUber(+ub.dataset.i);
-    if (db) deleteRoute(+db.dataset.i);
+    const b = e.target.closest('[data-action]'); if (!b) return;
+    const id = b.dataset.id, action = b.dataset.action;
+    if (action === 'uber') { const i = routes.findIndex(r => r.id === id); if (i >= 0) openInUber(i); }
+    if (action === 'delete') deleteRoute(id);
+    if (action === 'edit') editRoute(id);
+    if (action === 'favorite') toggleFavorite(id);
+    if (action === 'up') moveRoute(id, -1);
+    if (action === 'down') moveRoute(id, 1);
+    if (action === 'view-map') openSingleRouteMap(id);
+    if (action === 'share') shareRoute(id);
   });
+
+  function toggleFavorite(id) {
+    const r = routes.find(x => x.id === id); if (!r) return;
+    r.favorite = !r.favorite; saveToStorage(); render();
+  }
+  function moveRoute(id, direction) {
+    const ordered = sortedRoutes(); const pos = ordered.findIndex(x => x.r.id === id); const target = pos + direction;
+    if (pos < 0 || target < 0 || target >= ordered.length || !!ordered[pos].r.favorite !== !!ordered[target].r.favorite) return;
+    const a = ordered[pos].r, b = ordered[target].r;
+    const temp = a.order ?? pos; a.order = b.order ?? target; b.order = temp;
+    saveToStorage(); render();
+  }
 
   // ── UBER ───────────────────────────────────────────────
   async function openInUber(i) {
-    const r = routes[i];
+    const r = routes[i]; if (!r) return;
     let oLat, oLng, dLat, dLng;
-
     if (r.origin.lat != null) { oLat = r.origin.lat; oLng = r.origin.lng; }
-    else {
-      showToast('Buscando dirección de origen...');
-      const oc = await geocode(r.origin.address);
-      if (!oc) { showToast('No se pudo geocodificar el origen'); return; }
-      oLat = oc.lat; oLng = oc.lng;
-    }
-
+    else { showToast('Buscando dirección de origen...'); const oc = await geocode(r.origin.address || r.origin.label); if (!oc) { showToast('No se pudo localizar el origen'); return; } oLat = oc.lat; oLng = oc.lng; }
     if (r.dest.lat != null) { dLat = r.dest.lat; dLng = r.dest.lng; }
-    else {
-      showToast('Buscando dirección de destino...');
-      const dc = await geocode(r.dest.address);
-      if (!dc) { showToast('No se pudo geocodificar el destino'); return; }
-      dLat = dc.lat; dLng = dc.lng;
-    }
-
+    else { showToast('Buscando dirección de destino...'); const dc = await geocode(r.dest.address || r.dest.label); if (!dc) { showToast('No se pudo localizar el destino'); return; } dLat = dc.lat; dLng = dc.lng; }
     const oN = encodeURIComponent(r.origin.label || r.name + ' origen');
-    const dN = encodeURIComponent(r.dest.label   || r.name + ' destino');
+    const dN = encodeURIComponent(r.dest.label || r.name + ' destino');
     window.location.href = `uber://?action=setPickup&pickup[latitude]=${oLat}&pickup[longitude]=${oLng}&pickup[nickname]=${oN}&dropoff[latitude]=${dLat}&dropoff[longitude]=${dLng}&dropoff[nickname]=${dN}`;
     showToast('Abriendo Uber...');
   }
 
   async function geocode(address) {
     try {
-      const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(address)}&limit=1`);
-      const d = await res.json();
-      if (d.length) return { lat: parseFloat(d[0].lat), lng: parseFloat(d[0].lon) };
+      const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(address)}&limit=1&lat=-27.37&lon=-55.90`;
+      const res = await fetch(url); const d = await res.json();
+      if (d.features?.length) { const c = d.features[0].geometry.coordinates; return {lat:c[1], lng:c[0]}; }
     } catch(e) {}
     return null;
   }
 
-  function deleteRoute(i) {
+  function deleteRoute(id) {
+    const i = routes.findIndex(r => r.id === id); if (i < 0) return;
     if (!confirm(`¿Eliminar "${routes[i].name}"?`)) return;
-    routes.splice(i, 1);
-    saveToStorage();
-    render();
-    showToast('Ruta eliminada');
+    routes.splice(i, 1); saveToStorage(); render(); showToast('Ruta eliminada');
   }
 
-  // ── MODAL ──────────────────────────────────────────────
-  let originCoords = null, destCoords = null;
-  let originMode = 'text', destMode = 'text';
-
+  // ── FORMULARIO: CREAR / EDITAR ──────────────────────────
   document.getElementById('fabBtn').addEventListener('click', openModal);
   document.getElementById('btnCancelModal').addEventListener('click', closeModal);
   document.getElementById('btnSaveRoute').addEventListener('click', saveRoute);
-  document.getElementById('modalOverlay').addEventListener('click', function(e) {
-    if (e.target === this) closeModal();
-  });
+  document.getElementById('btnSwap').addEventListener('click', swapEndpoints);
+  document.getElementById('originSavedPlace').addEventListener('change', e => applySavedPlace('origin', e.target.value));
+  document.getElementById('destSavedPlace').addEventListener('change', e => applySavedPlace('dest', e.target.value));
+  document.getElementById('modalOverlay').addEventListener('click', function(e) { if (e.target === this) closeModal(); });
 
+  function resetSuggestions() { ['originSuggestions','destSuggestions'].forEach(id => { const el=document.getElementById(id); el.innerHTML=''; el.hidden=true; }); }
   function openModal() {
-    originCoords = null; destCoords = null;
+    editingId = null; originCoords = null; destCoords = null; originSelected = null; destSelected = null;
+    document.getElementById('modalTitle').textContent = '// nueva ruta';
+    document.getElementById('btnSaveRoute').textContent = 'Guardar ruta';
     document.getElementById('routeName').value = '';
-    document.getElementById('originText').value = '';
-    document.getElementById('destText').value = '';
-    document.getElementById('coordsOrigin').textContent = 'Sin seleccionar';
-    document.getElementById('coordsDest').textContent = 'Sin seleccionar';
-    setTab('origin', 'text');
-    setTab('dest', 'text');
+    document.getElementById('originSavedPlace').value = ''; document.getElementById('destSavedPlace').value = '';
+    document.getElementById('originText').value = ''; document.getElementById('destText').value = '';
+    document.getElementById('coordsOrigin').textContent = 'Sin seleccionar'; document.getElementById('coordsDest').textContent = 'Sin seleccionar';
+    resetSuggestions(); setTab('origin','text'); setTab('dest','text');
+    populateSavedPlaceSelectors();
     document.getElementById('modalOverlay').classList.add('active');
   }
+  function editRoute(id) {
+    const r = routes.find(x => x.id === id); if (!r) return;
+    editingId = id; originCoords = r.origin.lat != null ? {lat:+r.origin.lat,lng:+r.origin.lng} : null; destCoords = r.dest.lat != null ? {lat:+r.dest.lat,lng:+r.dest.lng} : null;
+    originSelected = originCoords ? {...originCoords,label:r.origin.label || r.origin.address} : null;
+    destSelected = destCoords ? {...destCoords,label:r.dest.label || r.dest.address} : null;
+    document.getElementById('modalTitle').textContent = '// editar ruta'; document.getElementById('btnSaveRoute').textContent = 'Guardar cambios';
+    document.getElementById('routeName').value = r.name;
+    document.getElementById('originText').value = r.origin.address || r.origin.label || ''; document.getElementById('destText').value = r.dest.address || r.dest.label || '';
+    document.getElementById('coordsOrigin').textContent = originCoords ? coordLabel(originCoords) : 'Sin seleccionar'; document.getElementById('coordsDest').textContent = destCoords ? coordLabel(destCoords) : 'Sin seleccionar';
+    resetSuggestions(); setTab('origin', originCoords && !r.origin.address ? 'map' : 'text'); setTab('dest', destCoords && !r.dest.address ? 'map' : 'text');
+    populateSavedPlaceSelectors();
+    document.getElementById('modalOverlay').classList.add('active');
+  }
+  function closeModal() { document.getElementById('modalOverlay').classList.remove('active'); resetSuggestions(); }
 
-  function closeModal() {
-    document.getElementById('modalOverlay').classList.remove('active');
+  function swapEndpoints() {
+    const ot = document.getElementById('originText'), dt = document.getElementById('destText');
+    [ot.value, dt.value] = [dt.value, ot.value];
+    [originCoords, destCoords] = [destCoords, originCoords]; [originSelected, destSelected] = [destSelected, originSelected];
+    [originMode, destMode] = [destMode, originMode];
+    document.getElementById('coordsOrigin').textContent = originCoords ? coordLabel(originCoords) : 'Sin seleccionar';
+    document.getElementById('coordsDest').textContent = destCoords ? coordLabel(destCoords) : 'Sin seleccionar';
+    setTab('origin', originMode); setTab('dest', destMode); resetSuggestions();
   }
 
   function setTab(section, mode) {
     if (section === 'origin') {
-      originMode = mode;
-      document.getElementById('tabOriginText').classList.toggle('active', mode === 'text');
-      document.getElementById('tabOriginMap').classList.toggle('active', mode === 'map');
-      document.getElementById('originTextSection').style.display = mode === 'text' ? 'block' : 'none';
-      document.getElementById('originMapSection').style.display = mode === 'map'  ? 'block' : 'none';
+      originMode = mode; document.getElementById('tabOriginText').classList.toggle('active', mode === 'text'); document.getElementById('tabOriginMap').classList.toggle('active', mode === 'map');
+      document.getElementById('originTextSection').style.display = mode === 'text' ? 'block' : 'none'; document.getElementById('originMapSection').style.display = mode === 'map' ? 'block' : 'none';
     } else {
-      destMode = mode;
-      document.getElementById('tabDestText').classList.toggle('active', mode === 'text');
-      document.getElementById('tabDestMap').classList.toggle('active', mode === 'map');
-      document.getElementById('destTextSection').style.display = mode === 'text' ? 'block' : 'none';
-      document.getElementById('destMapSection').style.display = mode === 'map'  ? 'block' : 'none';
+      destMode = mode; document.getElementById('tabDestText').classList.toggle('active', mode === 'text'); document.getElementById('tabDestMap').classList.toggle('active', mode === 'map');
+      document.getElementById('destTextSection').style.display = mode === 'text' ? 'block' : 'none'; document.getElementById('destMapSection').style.display = mode === 'map' ? 'block' : 'none';
     }
   }
 
+  function populateSavedPlaceSelectors() {
+    ['originSavedPlace','destSavedPlace'].forEach(id => {
+      const sel=document.getElementById(id), current=sel.value;
+      sel.innerHTML='<option value="">Usar punto guardado…</option>'+savedPlaces.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
+      sel.value=current;
+    });
+  }
+  function applySavedPlace(field,id) {
+    if (!id) return;
+    const p=savedPlaces.find(x=>x.id===id); if(!p) return;
+    const loc={...p.location};
+    if(field==='origin') { originSelected=loc; originCoords={lat:+loc.lat,lng:+loc.lng}; document.getElementById('originText').value=loc.label||p.name; document.getElementById('coordsOrigin').textContent=coordLabel(loc); setTab('origin','text'); }
+    else { destSelected=loc; destCoords={lat:+loc.lat,lng:+loc.lng}; document.getElementById('destText').value=loc.label||p.name; document.getElementById('coordsDest').textContent=coordLabel(loc); setTab('dest','text'); }
+  }
+  function openPlacesManager() { renderSavedPlaces(); document.getElementById('placesOverlay').classList.add('active'); }
+  function closePlacesManager() { document.getElementById('placesOverlay').classList.remove('active'); }
+  function renderSavedPlaces() {
+    const el=document.getElementById('savedPlacesList');
+    el.innerHTML=savedPlaces.length?savedPlaces.map(p=>`<div class="place-item"><div><strong>${esc(p.name)}</strong><small>${esc(p.location.label||coordLabel(p.location))}</small></div><div class="route-tools"><button class="btn-small" onclick="editPlace('${esc(p.id)}')">✎</button><button class="btn-small" onclick="deletePlace('${esc(p.id)}')">🗑</button></div></div>`).join(''):'<p style="color:var(--text2);font-size:13px;padding:12px 0">Todavía no guardaste puntos.</p>';
+  }
+  function showPlaceForm() {
+    editingPlaceId=null; placeCoords=null; document.getElementById('placeName').value=''; document.getElementById('placeAddress').value=''; document.getElementById('placeCoords').textContent='Podés escribir una dirección o marcarla en el mapa';
+    document.getElementById('placeFormTitle').textContent='// nuevo punto'; document.getElementById('placeFormOverlay').classList.add('active');
+  }
+  function editPlace(id) {
+    const p=savedPlaces.find(x=>x.id===id); if(!p)return;
+    editingPlaceId=id; placeCoords={...p.location}; document.getElementById('placeName').value=p.name; document.getElementById('placeAddress').value=p.location.address||p.location.label||''; document.getElementById('placeCoords').textContent=coordLabel(placeCoords); document.getElementById('placeFormTitle').textContent='// editar punto'; document.getElementById('placeFormOverlay').classList.add('active');
+  }
+  function closePlaceForm(){ document.getElementById('placeFormOverlay').classList.remove('active'); }
+  async function savePlace() {
+    const name=document.getElementById('placeName').value.trim(), address=document.getElementById('placeAddress').value.trim();
+    if(!name){showToast('Ingresá un nombre para el punto');return;}
+    let loc=placeCoords;
+    if(!loc && address){showToast('Buscando dirección…');loc=await geocode(address); if(loc)loc={...loc,label:address,address};}
+    if(!loc){showToast('Escribí una dirección válida o marcá el punto en el mapa');return;}
+    const item={id:editingPlaceId||('p'+Date.now()+Math.random().toString(36).slice(2,6)),name,location:{...loc,label:loc.label||address||name,address:loc.address||address||''}};
+    if(editingPlaceId){const i=savedPlaces.findIndex(x=>x.id===editingPlaceId);if(i>=0)savedPlaces[i]=item;}else savedPlaces.push(item);
+    savePlaces();renderSavedPlaces();populateSavedPlaceSelectors();closePlaceForm();showToast('Punto guardado');
+  }
+  function deletePlace(id){const p=savedPlaces.find(x=>x.id===id);if(!p||!confirm(`¿Eliminar el punto "${p.name}"?`))return;savedPlaces=savedPlaces.filter(x=>x.id!==id);savePlaces();renderSavedPlaces();populateSavedPlaceSelectors();}
+
+  function setupAutocomplete(field) {
+    const input = document.getElementById(field === 'origin' ? 'originText' : 'destText');
+    const box = document.getElementById(field === 'origin' ? 'originSuggestions' : 'destSuggestions');
+    input.addEventListener('input', () => {
+      if (field === 'origin') originSelected = null; else destSelected = null;
+      clearTimeout(autocompleteTimers[field]); const q = input.value.trim();
+      if (q.length < 3) { box.hidden = true; return; }
+      box.innerHTML = '<div class="suggestion">Buscando direcciones...</div>'; box.hidden = false;
+      autocompleteTimers[field] = setTimeout(async () => {
+        try {
+          const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=6&lat=-27.37&lon=-55.90`;
+          const res = await fetch(url); const data = await res.json();
+          const features = (data.features || []).filter(f => f.geometry?.coordinates);
+          if (!features.length) { box.innerHTML = '<div class="suggestion">No se encontraron coincidencias.</div>'; return; }
+          box.innerHTML = features.map((f, idx) => {
+            const p=f.properties||{}; const main=[p.name,p.housenumber].filter(Boolean).join(' ');
+            const detail=[p.street,p.city||p.locality,p.state,p.country].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i && v!==main).join(', ');
+            const label=[main,detail].filter(Boolean).join(', ') || q;
+            return `<button type="button" class="suggestion" data-field="${field}" data-index="${idx}">${esc(main || label)}<small>${esc(detail || label)}</small></button>`;
+          }).join('');
+          box._features = features;
+        } catch(e) { box.innerHTML = '<div class="suggestion">No se pudo consultar el servicio. Podés escribir la dirección manualmente.</div>'; }
+      }, 350);
+    });
+    box.addEventListener('click', e => {
+      const b=e.target.closest('[data-index]'); if(!b) return;
+      const f=box._features?.[+b.dataset.index]; if(!f) return;
+      const p=f.properties||{}, c=f.geometry.coordinates;
+      const main=[p.name,p.housenumber].filter(Boolean).join(' ');
+      const detail=[p.street,p.city||p.locality,p.state,p.country].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i && v!==main).join(', ');
+      const label=[main,detail].filter(Boolean).join(', ') || input.value;
+      input.value=label;
+      const selected={lat:c[1],lng:c[0],label,address:label};
+      if(field==='origin') originSelected=selected; else destSelected=selected;
+      box.hidden=true; box.innerHTML='';
+    });
+    input.addEventListener('blur', () => setTimeout(()=>{box.hidden=true;},180));
+  }
+  setupAutocomplete('origin'); setupAutocomplete('dest');
+
   function saveRoute() {
-    const name = document.getElementById('routeName').value.trim();
-    if (!name) { showToast('Poné un nombre a la ruta'); return; }
-
-    let origin = {}, dest = {};
-
+    const name = document.getElementById('routeName').value.trim(); if (!name) { showToast('Poné un nombre a la ruta'); return; }
+    let origin={}, dest={};
     if (originMode === 'text') {
-      const addr = document.getElementById('originText').value.trim();
-      if (!addr) { showToast('Completá el origen'); return; }
-      origin = { address: addr, label: addr };
-    } else {
-      if (!originCoords) { showToast('Marcá el origen en el mapa'); return; }
-      origin = { lat: originCoords.lat, lng: originCoords.lng, label: `${originCoords.lat.toFixed(5)}, ${originCoords.lng.toFixed(5)}` };
-    }
-
+      const addr=document.getElementById('originText').value.trim(); if(!addr){showToast('Completá el origen');return;}
+      origin = originSelected ? {...originSelected} : {address:addr,label:addr};
+    } else { if(!originCoords){showToast('Marcá el origen en el mapa');return;} origin={lat:originCoords.lat,lng:originCoords.lng,label:`${originCoords.lat.toFixed(5)}, ${originCoords.lng.toFixed(5)}`}; }
     if (destMode === 'text') {
-      const addr = document.getElementById('destText').value.trim();
-      if (!addr) { showToast('Completá el destino'); return; }
-      dest = { address: addr, label: addr };
-    } else {
-      if (!destCoords) { showToast('Marcá el destino en el mapa'); return; }
-      dest = { lat: destCoords.lat, lng: destCoords.lng, label: `${destCoords.lat.toFixed(5)}, ${destCoords.lng.toFixed(5)}` };
-    }
-
-    const now = new Date();
-    const createdAt = now.toLocaleDateString('es-AR', { day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' });
-    routes.unshift({ name, origin, dest, createdAt });
-    saveToStorage();
-    render();
-    closeModal();
-    showToast('✓ Ruta guardada');
+      const addr=document.getElementById('destText').value.trim(); if(!addr){showToast('Completá el destino');return;}
+      dest = destSelected ? {...destSelected} : {address:addr,label:addr};
+    } else { if(!destCoords){showToast('Marcá el destino en el mapa');return;} dest={lat:destCoords.lat,lng:destCoords.lng,label:`${destCoords.lat.toFixed(5)}, ${destCoords.lng.toFixed(5)}`}; }
+    const now=new Date(); const createdAt=now.toLocaleDateString('es-AR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
+    if (editingId) {
+      const i=routes.findIndex(r=>r.id===editingId); if(i>=0) routes[i]={...routes[i],name,origin,dest,updatedAt:createdAt};
+    } else { routes.unshift({id:'r'+Date.now()+'_'+Math.random().toString(36).slice(2,7),name,origin,dest,createdAt,favorite:false,order:Math.max(-1,...routes.map(r=>Number(r.order)||0))+1}); }
+    saveToStorage(); render(); closeModal(); showToast(editingId ? 'Cambios guardados' : 'Ruta guardada'); editingId=null;
   }
 
   // ── MAPA FULLSCREEN ────────────────────────────────────
@@ -565,18 +740,19 @@
 
   function openFullscreenMap(target) {
     fsTarget = target;
-    fsTempCoords = target === 'origin'
-      ? (originCoords ? { ...originCoords } : null)
-      : (destCoords   ? { ...destCoords }   : null);
+    fsTempCoords = target === 'origin' ? (originCoords ? { ...originCoords } : null) : target === 'dest' ? (destCoords ? { ...destCoords } : null) : (placeCoords ? {lat:+placeCoords.lat,lng:+placeCoords.lng} : null);
 
-    document.getElementById('mapFsTitle').textContent = target === 'origin' ? '📍 Marcar origen' : '🏁 Marcar destino';
+    document.getElementById('mapFsTitle').textContent = target === 'origin' ? '📍 Marcar origen' : target === 'dest' ? '🏁 Marcar destino' : '◆ Marcar punto guardado';
     updateMapLabel(fsTempCoords);
     document.getElementById('mapFullscreen').classList.add('active');
 
     setTimeout(() => {
       if (!fsMap) {
         fsMap = L.map('fullscreenMapDiv', { zoomControl: true }).setView([HOME_LAT, HOME_LNG], HOME_ZOOM);
-        L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { maxZoom: 19 }).addTo(fsMap);
+        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          maxZoom: 19,
+          attribution: '&copy; OpenStreetMap contributors'
+        }).addTo(fsMap);
         fsMap.on('click', function(e) {
           fsTempCoords = { lat: e.latlng.lat, lng: e.latlng.lng };
           updateMapLabel(fsTempCoords);
@@ -635,7 +811,8 @@
   function confirmMap() {
     if (!fsTempCoords) { showToast('Tocá en el mapa primero'); return; }
     const label = `${fsTempCoords.lat.toFixed(5)}, ${fsTempCoords.lng.toFixed(5)}`;
-    if (fsTarget === 'origin') {
+    if (fsTarget === 'saved') { placeCoords={...fsTempCoords,label}; document.getElementById('placeCoords').textContent=label; }
+    else if (fsTarget === 'origin') {
       originCoords = { ...fsTempCoords };
       document.getElementById('coordsOrigin').textContent = label;
     } else {
@@ -679,11 +856,93 @@
     );
   }
 
+  // ── MAPAS DE RUTAS ──────────────────────────────────────
+  const routeColors=['#00e676','#29b6f6','#ff7043','#ab47bc','#ffca28','#26a69a','#ec407a','#8d6e63','#7e57c2','#9ccc65','#42a5f5','#ef5350'];
+  let routeMap=null, routeMapLayers=new Map(), routeMapMode='all', selectedMapRoute=null;
+  function routePoint(loc) { return loc && loc.lat!=null && loc.lng!=null ? [Number(loc.lat),Number(loc.lng)] : null; }
+  function openSingleRouteMap(id) {
+    const r=routes.find(x=>x.id===id); if(!r)return;
+    routeMapMode='single'; selectedMapRoute=id;
+    document.getElementById('routeMapTitle').textContent=r.name;
+    document.getElementById('routeMapHint').textContent='A = inicio · B = destino · Línea recta entre ambos puntos';
+    document.getElementById('routeMapList').hidden=true; document.getElementById('btnDeselectRoute').hidden=true;
+    showRouteMapOverlay();
+    setTimeout(()=>{initRouteMap();drawSingleRoute(r);},100);
+  }
+  function openAllRoutesMap() {
+    if(!routes.length){showToast('Todavía no hay rutas guardadas');return;}
+    routeMapMode='all'; selectedMapRoute=null;
+    document.getElementById('routeMapTitle').textContent='Todas las rutas';
+    document.getElementById('routeMapHint').textContent='Seleccioná una ruta para resaltarla en el mapa';
+    document.getElementById('routeMapList').hidden=false; document.getElementById('btnDeselectRoute').hidden=true;
+    showRouteMapOverlay();
+    setTimeout(()=>{initRouteMap();drawAllRoutes();},100);
+  }
+  function showRouteMapOverlay(){document.getElementById('routeMapOverlay').classList.add('active');}
+  function initRouteMap(){
+    if(!routeMap){routeMap=L.map('routeMapDiv').setView([-27.382175,-55.918512],12);L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(routeMap);}
+    routeMap.invalidateSize(); routeMapLayers.forEach(layer=>routeMap.removeLayer(layer));routeMapLayers.clear();
+  }
+  function markerIcon(letter,color){return L.divIcon({className:'',html:`<div class="map-pin-label" style="border-color:${color};background:${color};color:#111">${letter}</div>`,iconSize:[26,26],iconAnchor:[13,13]});}
+  function drawSingleRoute(r){
+    const a=routePoint(r.origin),b=routePoint(r.dest);
+    if(!a||!b){document.getElementById('routeMapHint').textContent='Esta ruta no tiene coordenadas guardadas. Editala y seleccioná las direcciones con el autocompletado o el mapa.';return;}
+    const group=L.featureGroup([L.marker(a,{icon:markerIcon('A','#00e676')}).bindPopup(`<b>INICIO · A</b><br>${esc(r.origin.label||r.origin.address||'Origen')}`),L.marker(b,{icon:markerIcon('B','#ff5252')}).bindPopup(`<b>FIN · B</b><br>${esc(r.dest.label||r.dest.address||'Destino')}`),L.polyline([a,b],{color:'#29b6f6',weight:4,opacity:.9,dashArray:'8 7'})]).addTo(routeMap);
+    routeMapLayers.set(r.id,group);routeMap.fitBounds(group.getBounds().pad(.2));
+  }
+  function drawAllRoutes(){
+    const list=document.getElementById('routeMapList');list.innerHTML='';
+    let all=[];
+    routes.forEach((r,i)=>{
+      const a=routePoint(r.origin),b=routePoint(r.dest),color=routeColors[i%routeColors.length];
+      const item=document.createElement('button');item.className='map-route-item';item.dataset.id=r.id;item.innerHTML=`<span class="map-route-color" style="background:${color}"></span><strong>${esc(r.name)}</strong><small style="display:block;color:var(--text2);margin:4px 0 0 20px">${esc(r.origin.label||r.origin.address||'Origen')} → ${esc(r.dest.label||r.dest.address||'Destino')}</small>`;item.addEventListener('click',()=>selectMapRoute(r.id));list.appendChild(item);
+      if(!a||!b)return;
+      const layer=L.featureGroup([L.polyline([a,b],{color,weight:4,opacity:.85}),L.circleMarker(a,{radius:7,color:'#fff',weight:2,fillColor:color,fillOpacity:1}).bindTooltip('Inicio · A'),L.circleMarker(b,{radius:7,color:'#fff',weight:2,fillColor:color,fillOpacity:1}).bindTooltip('Fin · B')]).addTo(routeMap);
+      routeMapLayers.set(r.id,layer);all.push(layer);
+    });
+    if(all.length){const fg=L.featureGroup(all);routeMap.fitBounds(fg.getBounds().pad(.12));}
+    if(!all.length)document.getElementById('routeMapHint').textContent='No hay rutas con coordenadas suficientes para mostrarlas. Seleccioná direcciones mediante el autocompletado o el mapa.';
+  }
+  function selectMapRoute(id){
+    selectedMapRoute=id;
+    routeMapLayers.forEach((layer,key)=>{
+      const active=key===id;
+      layer.eachLayer(l=>{if(l.setStyle)l.setStyle(active?{color:routeColors[routes.findIndex(r=>r.id===key)%routeColors.length],opacity:1,fillOpacity:1,weight:active?6:2}: {color:'#888888',opacity:.22,fillColor:'#888888',fillOpacity:.18,weight:2});});
+    });
+    document.querySelectorAll('.map-route-item').forEach(el=>el.classList.toggle('active',el.dataset.id===id));
+    document.getElementById('btnDeselectRoute').hidden=false;
+    const layer=routeMapLayers.get(id);if(layer)routeMap.fitBounds(layer.getBounds().pad(.35));
+  }
+  function deselectMapRoute(){selectedMapRoute=null;drawAllRoutes();document.getElementById('btnDeselectRoute').hidden=true;}
+  function closeRouteMap(){document.getElementById('routeMapOverlay').classList.remove('active');}
+
+  // Compartir mediante fragmento URL. La aplicación debe estar alojada en una URL accesible para que otra persona pueda abrirla.
+  async function shareRoute(id){
+    const r=routes.find(x=>x.id===id);if(!r)return;
+    const payload={type:'misrutas-route',version:1,route:{name:r.name,origin:r.origin,dest:r.dest}};
+    const encoded=btoa(unescape(encodeURIComponent(JSON.stringify(payload))));
+    const url=location.href.split('#')[0]+'#ruta='+encoded;
+    try{
+      if(navigator.share) await navigator.share({title:`Ruta: ${r.name}`,text:`Te comparto esta ruta de Mis Rutas: ${r.name}`,url});
+      else if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(url);showToast('Enlace copiado');}
+      else {prompt('Copiá este enlace para compartir la ruta:',url);}
+    }catch(e){if(e.name!=='AbortError')showToast('No se pudo compartir la ruta');}
+  }
+  function checkSharedRoute(){
+    const match=location.hash.match(/(?:^#|&)ruta=([^&]+)/);if(!match)return;
+    try{const data=JSON.parse(decodeURIComponent(escape(atob(match[1]))));if(data.type!=='misrutas-route'||!data.route?.origin||!data.route?.dest)return;
+      const r=data.route; if(confirm(`Recibiste la ruta "${r.name}". ¿Querés guardarla en Mis Rutas?`)){
+        routes.push({id:'shared'+Date.now(),name:r.name||'Ruta compartida',origin:r.origin,dest:r.dest,createdAt:new Date().toLocaleDateString('es-AR'),favorite:false,order:Math.max(-1,...routes.map(x=>Number(x.order)||0))+1});saveToStorage();render();showToast('Ruta compartida guardada');
+      }
+    }catch(e){showToast('El enlace de ruta no es válido');}
+    history.replaceState(null,'',location.href.split('#')[0]);
+  }
+
   // ── EXPORT / IMPORT ────────────────────────────────────
   function exportRoutes() {
     if (!routes.length) { showToast('No hay rutas para exportar'); return; }
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([JSON.stringify(routes, null, 2)], { type: 'application/json' }));
+    a.href = URL.createObjectURL(new Blob([JSON.stringify({version:2,routes,savedPlaces}, null, 2)], { type: 'application/json' }));
     a.download = `misrutas_${new Date().toISOString().slice(0,10)}.json`;
     a.click();
     showToast('Rutas exportadas');
@@ -696,12 +955,14 @@
     reader.onload = function(ev) {
       try {
         const imported = JSON.parse(ev.target.result);
-        if (!Array.isArray(imported)) throw new Error();
-        const before = routes.length;
-        imported.forEach(r => { if (r.name && r.origin && r.dest) routes.push(r); });
-        saveToStorage();
+        const importedRoutes = Array.isArray(imported) ? imported : imported.routes;
+        if (!Array.isArray(importedRoutes)) throw new Error();
+        const before = routes.length, beforePlaces = savedPlaces.length;
+        importedRoutes.forEach((r, j) => { if (r.name && r.origin && r.dest) { r.id = 'imp' + Date.now() + '_' + j + '_' + Math.random().toString(36).slice(2,5); r.favorite = !!r.favorite; r.order = Math.max(-1, ...routes.map(x => Number(x.order) || 0)) + 1; routes.push(r); } });
+        if (!Array.isArray(imported) && Array.isArray(imported.savedPlaces)) imported.savedPlaces.forEach((p,j)=>{if(p.name&&p.location)savedPlaces.push({...p,id:'impP'+Date.now()+'_'+j});});
+        saveToStorage(); savePlaces(); populateSavedPlaceSelectors();
         render();
-        showToast(`${routes.length - before} rutas importadas`);
+        showToast(`${routes.length - before} rutas y ${savedPlaces.length-beforePlaces} puntos importados`);
       } catch(err) { showToast('Archivo inválido'); }
     };
     reader.readAsText(file);
@@ -718,6 +979,8 @@
 
   // ── INIT ───────────────────────────────────────────────
   render();
+  populateSavedPlaceSelectors();
+  checkSharedRoute();
 </script>
 </body>
 </html>
