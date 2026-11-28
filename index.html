@@ -229,6 +229,10 @@
       margin-bottom: 12px;
     }
 
+    .route-description {
+      margin-bottom: 4px;
+    }
+
     .route-actions {
       display: flex;
       gap: 8px;
@@ -420,6 +424,28 @@
       border-radius: 20px;
       cursor: pointer;
       font: 12px 'DM Sans', sans-serif;
+    }
+
+    .route-description-input {
+      width: 100%;
+      min-height: 76px;
+      resize: vertical;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 12px 14px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-family: 'DM Sans', sans-serif;
+      outline: none;
+    }
+
+    .route-description-input:focus {
+      border-color: var(--accent);
+    }
+
+    .route-description-input::placeholder {
+      color: var(--text2);
     }
 
     .autocomplete-note {
@@ -1056,7 +1082,7 @@
 
   <main>
     <div class="toolbar-search"><input type="text" id="searchRoutes"
-        placeholder="Buscar por nombre, origen o destino..."></div>
+        placeholder="Buscar por nombre, origen, destino o descripción..."></div>
     <div id="routesCount" class="routes-count"></div>
     <div id="routesList"></div>
   </main>
@@ -1070,8 +1096,16 @@
       <div class="modal-title" id="modalTitle">// nueva ruta</div>
 
       <div class="form-group">
-        <label>Nombre de la ruta</label>
-        <input type="text" id="routeName" placeholder="ej: Casa → Trabajo">
+        <label>Nombre del origen</label>
+        <input type="text" id="originName" placeholder="ej: Casa">
+      </div>
+      <div class="form-group">
+        <label>Nombre del destino</label>
+        <input type="text" id="destName" placeholder="ej: Trabajo">
+      </div>
+      <div class="form-group">
+        <label>Descripción (opcional)</label>
+        <textarea class="route-description-input" id="routeDescription" placeholder="Agregar una descripción"></textarea>
       </div>
 
       <div class="section-label">Origen</div>
@@ -1198,7 +1232,12 @@
     let placeCoords = null;
     let fsSavedCoords = null;
     try { routes = JSON.parse(localStorage.getItem('misrutas') || '[]'); } catch (e) { }
-    routes.forEach((r, i) => { if (!r.id) r.id = 'r' + Date.now() + '_' + i; if (r.favorite == null) r.favorite = false; if (r.order == null) r.order = i; });
+    routes.forEach((r, i) => {
+      if (!r.id) r.id = 'r' + Date.now() + '_' + i;
+      if (r.favorite == null) r.favorite = false;
+      if (r.order == null) r.order = i;
+      ensureRouteNames(r);
+    });
     let editingId = null;
     let originCoords = null, destCoords = null;
     let originMode = 'text', destMode = 'text';
@@ -1214,6 +1253,14 @@
 
     function esc(s) {
       return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+    function routeTitle(r) {
+      return `${r.originName || 'Origen'} → ${r.destName || 'Destino'}`;
+    }
+    function ensureRouteNames(r) {
+      r.originName = (r.originName || r.origin.label || r.origin.address || 'Origen').trim();
+      r.destName = (r.destName || r.dest.label || r.dest.address || 'Destino').trim();
+      r.name = routeTitle(r);
     }
     function coordLabel(loc) {
       return loc.lat != null ? `${(+loc.lat).toFixed(5)}, ${(+loc.lng).toFixed(5)}` : (loc.address || '?');
@@ -1260,7 +1307,7 @@
 
       const visible = sortedRoutes().filter(({ r }) =>
         !query ||
-        [r.name, r.origin.label, r.origin.address, r.dest.label, r.dest.address]
+        [routeTitle(r), r.originName, r.destName, r.description, r.origin.label, r.origin.address, r.dest.label, r.dest.address]
           .join(' ')
           .toLocaleLowerCase('es')
           .includes(query)
@@ -1276,8 +1323,11 @@
       list.innerHTML = visible.map(({ r, i }, pos) => `
     <div class="route-card">
       <div class="route-topline">
-        <div class="route-name">${esc(r.name)}</div>
+        <div class="route-name">${esc(routeTitle(r))}</div>
         <div class="route-tools">
+          <button class="btn-small" data-action="reverse" data-id="${esc(r.id)}" title="Invertir dirección" aria-label="Invertir dirección">
+            <i data-lucide="arrow-left-right"></i>
+          </button>
           <button class="btn-small btn-fav ${r.favorite ? 'active' : ''}" data-action="favorite" data-id="${esc(r.id)}" title="${r.favorite ? 'Quitar de favoritas' : 'Marcar favorita'}">
             <i data-lucide="star"></i>
           </button>
@@ -1293,6 +1343,7 @@
         <div class="route-stop"><div class="stop-dot origin"></div><span>${esc(r.origin.label || coordLabel(r.origin))}</span></div>
         <div class="route-stop"><div class="stop-dot dest"></div><span>${esc(r.dest.label || coordLabel(r.dest))}</span></div>
       </div>
+      ${r.description?.trim() ? `<div class="route-meta route-description">${esc(r.description.trim())}</div>` : ''}
       <div class="route-meta">Creada: ${esc(r.createdAt || '—')}</div>
       <div class="route-actions">
         <button class="btn-uber" data-action="uber" data-id="${esc(r.id)}">
@@ -1325,6 +1376,7 @@
       if (action === 'delete') deleteRoute(id);
       if (action === 'edit') editRoute(id);
       if (action === 'favorite') toggleFavorite(id);
+      if (action === 'reverse') reverseRoute(id);
       if (action === 'up') moveRoute(id, -1);
       if (action === 'down') moveRoute(id, 1);
       if (action === 'view-map') openSingleRouteMap(id);
@@ -1334,6 +1386,13 @@
     function toggleFavorite(id) {
       const r = routes.find(x => x.id === id); if (!r) return;
       r.favorite = !r.favorite; saveToStorage(); render();
+    }
+    function reverseRoute(id) {
+      const r = routes.find(x => x.id === id); if (!r) return;
+      [r.origin, r.dest] = [r.dest, r.origin];
+      [r.originName, r.destName] = [r.destName, r.originName];
+      ensureRouteNames(r);
+      saveToStorage(); render();
     }
     function moveRoute(id, direction) {
       const ordered = sortedRoutes(); const pos = ordered.findIndex(x => x.r.id === id); const target = pos + direction;
@@ -1351,8 +1410,8 @@
       else { showToast('Buscando dirección de origen...'); const oc = await geocode(r.origin.address || r.origin.label); if (!oc) { showToast('No se pudo localizar el origen'); return; } oLat = oc.lat; oLng = oc.lng; }
       if (r.dest.lat != null) { dLat = r.dest.lat; dLng = r.dest.lng; }
       else { showToast('Buscando dirección de destino...'); const dc = await geocode(r.dest.address || r.dest.label); if (!dc) { showToast('No se pudo localizar el destino'); return; } dLat = dc.lat; dLng = dc.lng; }
-      const oN = encodeURIComponent(r.origin.label || r.name + ' origen');
-      const dN = encodeURIComponent(r.dest.label || r.name + ' destino');
+      const oN = encodeURIComponent(r.originName || r.origin.label || 'Origen');
+      const dN = encodeURIComponent(r.destName || r.dest.label || 'Destino');
       window.location.href = `uber://?action=setPickup&pickup[latitude]=${oLat}&pickup[longitude]=${oLng}&pickup[nickname]=${oN}&dropoff[latitude]=${dLat}&dropoff[longitude]=${dLng}&dropoff[nickname]=${dN}`;
       showToast('Abriendo Uber...');
     }
@@ -1368,7 +1427,7 @@
 
     function deleteRoute(id) {
       const i = routes.findIndex(r => r.id === id); if (i < 0) return;
-      if (!confirm(`¿Eliminar "${routes[i].name}"?`)) return;
+      if (!confirm(`¿Eliminar "${routeTitle(routes[i])}"?`)) return;
       routes.splice(i, 1); saveToStorage(); render(); showToast('Ruta eliminada');
     }
 
@@ -1386,7 +1445,9 @@
       editingId = null; originCoords = null; destCoords = null; originSelected = null; destSelected = null;
       document.getElementById('modalTitle').textContent = '// nueva ruta';
       document.getElementById('btnSaveRoute').textContent = 'Guardar ruta';
-      document.getElementById('routeName').value = '';
+      document.getElementById('originName').value = '';
+      document.getElementById('destName').value = '';
+      document.getElementById('routeDescription').value = '';
       document.getElementById('originSavedPlace').value = ''; document.getElementById('destSavedPlace').value = '';
       document.getElementById('originText').value = ''; document.getElementById('destText').value = '';
       document.getElementById('coordsOrigin').textContent = 'Sin seleccionar'; document.getElementById('coordsDest').textContent = 'Sin seleccionar';
@@ -1400,7 +1461,10 @@
       originSelected = originCoords ? { ...originCoords, label: r.origin.label || r.origin.address } : null;
       destSelected = destCoords ? { ...destCoords, label: r.dest.label || r.dest.address } : null;
       document.getElementById('modalTitle').textContent = '// editar ruta'; document.getElementById('btnSaveRoute').textContent = 'Guardar cambios';
-      document.getElementById('routeName').value = r.name;
+      ensureRouteNames(r);
+      document.getElementById('originName').value = r.originName;
+      document.getElementById('destName').value = r.destName;
+      document.getElementById('routeDescription').value = r.description || '';
       document.getElementById('originText').value = r.origin.address || r.origin.label || ''; document.getElementById('destText').value = r.dest.address || r.dest.label || '';
       document.getElementById('coordsOrigin').textContent = originCoords ? coordLabel(originCoords) : 'Sin seleccionar'; document.getElementById('coordsDest').textContent = destCoords ? coordLabel(destCoords) : 'Sin seleccionar';
       resetSuggestions(); setTab('origin', originCoords && !r.origin.address ? 'map' : 'text'); setTab('dest', destCoords && !r.dest.address ? 'map' : 'text');
@@ -1412,6 +1476,10 @@
     function swapEndpoints() {
       const ot = document.getElementById('originText'), dt = document.getElementById('destText');
       [ot.value, dt.value] = [dt.value, ot.value];
+      const on = document.getElementById('originName'), dn = document.getElementById('destName');
+      [on.value, dn.value] = [dn.value, on.value];
+      const os = document.getElementById('originSavedPlace'), ds = document.getElementById('destSavedPlace');
+      [os.value, ds.value] = [ds.value, os.value];
       [originCoords, destCoords] = [destCoords, originCoords];[originSelected, destSelected] = [destSelected, originSelected];
       [originMode, destMode] = [destMode, originMode];
       document.getElementById('coordsOrigin').textContent = originCoords ? coordLabel(originCoords) : 'Sin seleccionar';
@@ -1512,7 +1580,10 @@
     setupAutocomplete('origin'); setupAutocomplete('dest');
 
     function saveRoute() {
-      const name = document.getElementById('routeName').value.trim(); if (!name) { showToast('Poné un nombre a la ruta'); return; }
+      const originName = document.getElementById('originName').value.trim();
+      const destName = document.getElementById('destName').value.trim();
+      const description = document.getElementById('routeDescription').value.trim();
+      if (!originName || !destName) { showToast('Ingresá un nombre para el origen y el destino'); return; }
       let origin = {}, dest = {};
       if (originMode === 'text') {
         const addr = document.getElementById('originText').value.trim(); if (!addr) { showToast('Completá el origen'); return; }
@@ -1524,8 +1595,16 @@
       } else { if (!destCoords) { showToast('Marcá el destino en el mapa'); return; } dest = { lat: destCoords.lat, lng: destCoords.lng, label: `${destCoords.lat.toFixed(5)}, ${destCoords.lng.toFixed(5)}` }; }
       const now = new Date(); const createdAt = now.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
       if (editingId) {
-        const i = routes.findIndex(r => r.id === editingId); if (i >= 0) routes[i] = { ...routes[i], name, origin, dest, updatedAt: createdAt };
-      } else { routes.unshift({ id: 'r' + Date.now() + '_' + Math.random().toString(36).slice(2, 7), name, origin, dest, createdAt, favorite: false, order: Math.max(-1, ...routes.map(r => Number(r.order) || 0)) + 1 }); }
+        const i = routes.findIndex(r => r.id === editingId);
+        if (i >= 0) {
+          routes[i] = { ...routes[i], originName, destName, description, origin, dest, updatedAt: createdAt };
+          ensureRouteNames(routes[i]);
+        }
+      } else {
+        const route = { id: 'r' + Date.now() + '_' + Math.random().toString(36).slice(2, 7), originName, destName, description, origin, dest, createdAt, favorite: false, order: Math.max(-1, ...routes.map(r => Number(r.order) || 0)) + 1 };
+        ensureRouteNames(route);
+        routes.unshift(route);
+      }
       saveToStorage(); render(); closeModal(); showToast(editingId ? 'Cambios guardados' : 'Ruta guardada'); editingId = null;
     }
 
@@ -1704,7 +1783,7 @@
     function openSingleRouteMap(id) {
       const r = routes.find(x => x.id === id); if (!r) return;
       routeMapMode = 'single'; selectedMapRoute = id;
-      document.getElementById('routeMapTitle').textContent = r.name;
+      document.getElementById('routeMapTitle').textContent = routeTitle(r);
       document.getElementById('routeMapHint').textContent = 'A = inicio · B = destino · Línea recta entre ambos puntos';
       document.getElementById('routeMapList').hidden = true; document.getElementById('btnDeselectRoute').hidden = true;
       showRouteMapOverlay();
@@ -1747,8 +1826,8 @@
       }
       const pointColor = currentTheme === 'dark' ? '#fff' : '#000';
       const group = L.featureGroup([
-        L.marker(a, { icon: markerIcon('A', pointColor, true) }).bindPopup(`<b>INICIO · A</b><br>${esc(r.origin.label || r.origin.address || 'Origen')}`),
-        L.marker(b, { icon: markerIcon('B', pointColor, false) }).bindPopup(`<b>FIN · B</b><br>${esc(r.dest.label || r.dest.address || 'Destino')}`),
+        L.marker(a, { icon: markerIcon('A', pointColor, true) }).bindPopup(`<b>INICIO · A · ${esc(r.originName || 'Origen')}</b><br>${esc(r.origin.label || r.origin.address || 'Origen')}`),
+        L.marker(b, { icon: markerIcon('B', pointColor, false) }).bindPopup(`<b>FIN · B · ${esc(r.destName || 'Destino')}</b><br>${esc(r.dest.label || r.dest.address || 'Destino')}`),
         L.polyline([a, b], { color: pointColor, weight: 4, opacity: .9, dashArray: '1 9', className: 'route-flow-line' })
       ]).addTo(routeMapLayerGroup);
 
@@ -1761,11 +1840,11 @@
       let all = [];
       routes.forEach((r, i) => {
         const a = routePoint(r.origin), b = routePoint(r.dest), color = routeColor(i);
-        const item = document.createElement('button'); item.className = 'map-route-item'; item.dataset.id = r.id; item.innerHTML = `<span class="map-route-color" style="background:${color}"></span><strong>${esc(r.name)}</strong><small style="display:block;color:var(--text2);margin:4px 0 0 20px">${esc(r.origin.label || r.origin.address || 'Origen')} → ${esc(r.dest.label || r.dest.address || 'Destino')}</small>`; item.addEventListener('click', () => selectMapRoute(r.id)); list.appendChild(item);
+        const item = document.createElement('button'); item.className = 'map-route-item'; item.dataset.id = r.id; item.innerHTML = `<span class="map-route-color" style="background:${color}"></span><strong>${esc(routeTitle(r))}</strong><small style="display:block;color:var(--text2);margin:4px 0 0 20px">${esc(r.origin.label || r.origin.address || 'Origen')} → ${esc(r.dest.label || r.dest.address || 'Destino')}</small>`; item.addEventListener('click', () => selectMapRoute(r.id)); list.appendChild(item);
         if (!a || !b) return;
         const layer = L.featureGroup([
-          L.marker(a, { icon: markerIcon('A', color, true) }).bindPopup(`INICIO · A`),
-          L.marker(b, { icon: markerIcon('B', color, false) }).bindPopup(`FIN · B`),
+          L.marker(a, { icon: markerIcon('A', color, true) }).bindPopup(`INICIO · A · ${esc(r.originName || 'Origen')}`),
+          L.marker(b, { icon: markerIcon('B', color, false) }).bindPopup(`FIN · B · ${esc(r.destName || 'Destino')}`),
           L.polyline([a, b], { color, weight: 4, opacity: .85 })
         ]).addTo(routeMapLayerGroup);
         routeMapLayers.set(r.id, layer); all.push(layer);
@@ -1804,13 +1883,13 @@
           action: 'setPickup',
           'pickup[latitude]': String(origin.lat),
           'pickup[longitude]': String(origin.lng),
-          'pickup[nickname]': r.origin.label || r.name + ' origen',
+          'pickup[nickname]': r.originName || r.origin.label || 'Origen',
           'dropoff[latitude]': String(dest.lat),
           'dropoff[longitude]': String(dest.lng),
-          'dropoff[nickname]': r.dest.label || r.name + ' destino'
+          'dropoff[nickname]': r.destName || r.dest.label || 'Destino'
         });
         const url = `https://m.uber.com/ul/?${params.toString()}`;
-        if (navigator.share) await navigator.share({ title: `Viaje en Uber: ${r.name}`, text: `Abrí este enlace para ver el viaje en Uber: ${r.name}`, url });
+        if (navigator.share) await navigator.share({ title: `Viaje en Uber: ${routeTitle(r)}`, text: `Abrí este enlace para ver el viaje en Uber: ${routeTitle(r)}`, url });
         else if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(url); showToast('Enlace de Uber copiado'); }
         else { prompt('Copiá este enlace de Uber para compartirlo:', url); }
       } catch (e) { if (e.name !== 'AbortError') showToast('No se pudo compartir la ruta'); }
@@ -1819,8 +1898,10 @@
       const match = location.hash.match(/(?:^#|&)ruta=([^&]+)/); if (!match) return;
       try {
         const data = JSON.parse(decodeURIComponent(escape(atob(match[1])))); if (data.type !== 'misrutas-route' || !data.route?.origin || !data.route?.dest) return;
-        const r = data.route; if (confirm(`Recibiste la ruta "${r.name}". ¿Querés guardarla en Mis Rutas?`)) {
-          routes.push({ id: 'shared' + Date.now(), name: r.name || 'Ruta compartida', origin: r.origin, dest: r.dest, createdAt: new Date().toLocaleDateString('es-AR'), favorite: false, order: Math.max(-1, ...routes.map(x => Number(x.order) || 0)) + 1 }); saveToStorage(); render(); showToast('Ruta compartida guardada');
+        const r = data.route; ensureRouteNames(r);
+        if (confirm(`Recibiste la ruta "${routeTitle(r)}". ¿Querés guardarla en Mis Rutas?`)) {
+          const route = { ...r, id: 'shared' + Date.now(), createdAt: new Date().toLocaleDateString('es-AR'), favorite: false, order: Math.max(-1, ...routes.map(x => Number(x.order) || 0)) + 1 };
+          routes.push(route); saveToStorage(); render(); showToast('Ruta compartida guardada');
         }
       } catch (e) { showToast('El enlace de ruta no es válido'); }
       history.replaceState(null, '', location.href.split('#')[0]);
@@ -1846,7 +1927,7 @@
           const importedRoutes = Array.isArray(imported) ? imported : imported.routes;
           if (!Array.isArray(importedRoutes)) throw new Error();
           const before = routes.length, beforePlaces = savedPlaces.length;
-          importedRoutes.forEach((r, j) => { if (r.name && r.origin && r.dest) { r.id = 'imp' + Date.now() + '_' + j + '_' + Math.random().toString(36).slice(2, 5); r.favorite = !!r.favorite; r.order = Math.max(-1, ...routes.map(x => Number(x.order) || 0)) + 1; routes.push(r); } });
+          importedRoutes.forEach((r, j) => { if (r.origin && r.dest && (r.name || r.originName || r.destName)) { ensureRouteNames(r); r.id = 'imp' + Date.now() + '_' + j + '_' + Math.random().toString(36).slice(2, 5); r.favorite = !!r.favorite; r.order = Math.max(-1, ...routes.map(x => Number(x.order) || 0)) + 1; routes.push(r); } });
           if (!Array.isArray(imported) && Array.isArray(imported.savedPlaces)) imported.savedPlaces.forEach((p, j) => { if (p.name && p.location) savedPlaces.push({ ...p, id: 'impP' + Date.now() + '_' + j }); });
           saveToStorage(); savePlaces(); populateSavedPlaceSelectors();
           render();
